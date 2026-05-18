@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Masuk | Monitoring IoT</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/login.css" />
 </head>
@@ -11,7 +12,7 @@
   <div class="login-wrapper">
     <div class="login-card">
       <div class="login-brand">
-        <img src="img/logo.png" alt="Logo" />
+        <img src="img/logo.png" alt="Logo" onerror="this.src='https://via.placeholder.com/80x80?text=IoT'">
         <h1>Selamat Datang Kembali</h1>
         <p>Masuk untuk mengakses dashboard monitoring Anda</p>
       </div>
@@ -21,18 +22,25 @@
           <label for="email">Email</label>
           <input type="email" id="email" placeholder="nama@email.com" required />
         </div>
-        <div class="form-group">
+        
+        <div class="form-group password-group">
           <label for="password">Password</label>
-          <input type="password" id="password" placeholder="••••••••" required />
+          <div class="password-wrapper">
+            <input type="password" id="password" placeholder="••••••••" required />
+            <i class="far fa-eye-slash" id="togglePassword"></i>
+          </div>
         </div>
+        
         <div class="form-row">
           <label class="checkbox">
-            <input type="checkbox" /> Ingat saya
+            <input type="checkbox" id="remember" /> Ingat saya
           </label>
           <a href="#" class="link">Lupa password?</a>
         </div>
+        
         <button type="submit" class="btn btn-primary btn-block">Masuk</button>
         <p id="loginMessage" class="form-message"></p>
+        
         <p class="form-footer">Belum punya akun? <a href="#" class="link">Daftar di sini</a></p>
       </form>
     </div>
@@ -45,6 +53,122 @@
     </div>
   </div>
 
-  <script type="module" src="js/auth.js"></script>
+  <!-- Firebase SDK -->
+  <script type="module">
+    // Import Firebase modules
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, setPersistence, browserLocalPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    
+    // Firebase configuration (ganti dengan config Firebase Anda)
+    const firebaseConfig = {
+  apiKey: "AIzaSyARWeAhj8vNXTeDwDe1a15hm-uzhPPwjC0",
+  authDomain: "monitoring-iot-6daae.firebaseapp.com",
+  databaseURL: "https://monitoring-iot-6daae-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "monitoring-iot-6daae",
+  storageBucket: "monitoring-iot-6daae.firebasestorage.app",
+  messagingSenderId: "557598750439",
+  appId: "1:557598750439:web:8d70d77ecabf46fdce5442",
+  measurementId: "G-DS2YLLDFHM"
+};
+    
+    // Initialize Firebase
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    
+    // Toggle password visibility
+    const togglePassword = document.getElementById('togglePassword');
+    const passwordInput = document.getElementById('password');
+    const loginForm = document.getElementById('loginForm');
+    const loginMessage = document.getElementById('loginMessage');
+    const rememberCheckbox = document.getElementById('remember');
+    
+    if (togglePassword && passwordInput) {
+      togglePassword.addEventListener('click', function() {
+        const type = passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
+        passwordInput.setAttribute('type', type);
+        this.classList.toggle('fa-eye');
+        this.classList.toggle('fa-eye-slash');
+      });
+    }
+    
+    // Load remembered email
+    const rememberedEmail = localStorage.getItem('rememberedEmail');
+    if (rememberedEmail) {
+      document.getElementById('email').value = rememberedEmail;
+      if (rememberCheckbox) rememberCheckbox.checked = true;
+    }
+    
+    // Handle form submission
+    if (loginForm) {
+      loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const email = document.getElementById('email').value.trim();
+        const password = document.getElementById('password').value;
+        const remember = rememberCheckbox ? rememberCheckbox.checked : false;
+        
+        // Validation
+        if (!email || !password) {
+          loginMessage.textContent = '❌ Email dan password harus diisi!';
+          loginMessage.style.color = '#e74c3c';
+          return;
+        }
+        
+        // Set persistence based on remember me
+        try {
+          if (remember) {
+            await setPersistence(auth, browserLocalPersistence);
+            localStorage.setItem('rememberedEmail', email);
+          } else {
+            await setPersistence(auth, browserSessionPersistence);
+            localStorage.removeItem('rememberedEmail');
+          }
+          
+          // Show loading
+          loginMessage.textContent = '⏳ Memproses...';
+          loginMessage.style.color = '#667eea';
+          
+          // Sign in with Firebase
+          const userCredential = await signInWithEmailAndPassword(auth, email, password);
+          const user = userCredential.user;
+          
+          loginMessage.textContent = '✅ Login berhasil! Mengarahkan...';
+          loginMessage.style.color = '#27ae60';
+          
+          // Store user info
+          sessionStorage.setItem('user', JSON.stringify({
+            uid: user.uid,
+            email: user.email,
+            name: user.displayName || email.split('@')[0]
+          }));
+          
+          setTimeout(() => {
+            window.location.href = 'dashboard.html';
+          }, 1500);
+          
+        } catch (error) {
+          let errorMessage = '❌ Login gagal! ';
+          switch (error.code) {
+            case 'auth/invalid-email':
+              errorMessage += 'Format email tidak valid.';
+              break;
+            case 'auth/user-disabled':
+              errorMessage += 'Akun Anda telah dinonaktifkan.';
+              break;
+            case 'auth/user-not-found':
+              errorMessage += 'Email tidak terdaftar.';
+              break;
+            case 'auth/wrong-password':
+              errorMessage += 'Password salah.';
+              break;
+            default:
+              errorMessage += error.message;
+          }
+          loginMessage.textContent = errorMessage;
+          loginMessage.style.color = '#e74c3c';
+        }
+      });
+    }
+  </script>
 </body>
 </html>
